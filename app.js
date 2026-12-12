@@ -1,188 +1,147 @@
-const categories = ['すべて', ...new Set(facilities.map(f => f.category))];
-let activeCategory = 'すべて';
-let query = '';
-
-const map = L.map('map').setView([36.095, 136.323], 12);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 19,
-  attribution: '&copy; OpenStreetMap contributors'
-}).addTo(map);
-
-const markers = new Map();
-const listEl = document.getElementById('facilityList');
-const filtersEl = document.getElementById('filters');
-const searchInput = document.getElementById('searchInput');
-
-function iconFor(category) {
-  const colors = {
-    "災害避難施設": "#16a34a",
-    "高齢者福祉": "#2563eb",
-    "障害者福祉": "#7c3aed",
-    "児童福祉": "#dc2626",
-    "子育て支援": "#dc2626",
-    "社会福祉協議会": "#d97706",
-    "地域福祉・相談窓口": "#d97706"
-  };
-
-  return L.divIcon({
-    className: "custom-marker",
-    html: `<span style="background:${colors[category] || '#666'}"></span>`,
-    iconSize: [22, 22],
-    iconAnchor: [11, 11]
-  });
-}
-function popupHtml(f) {
-  return `
-    <div class="popup">
-      <strong>${f.name}</strong>
-      <p><b>分類：</b>${f.category}</p >
-      <p><b>住所：</b>${f.address}</p >
-      ${f.phone ? `<p><b>TEL：</b>${f.phone}</p >` : ''}
-      ${f.hours ? `<p><b>営業時間：</b>${f.hours}</p >` : ''}
-      ${f.service ? `<p><b>業務内容：</b>${f.service}</p >` : ''}
-      ${f.targetArea ? `<p><b>対象地区：</b>${f.targetArea}</p >` : ''}
-      ${f.description ? `<p>${f.description}</p >` : ''}
-      ${f.url ? `
-<p>
-  <a href="${f.url}" target="_blank" rel="noopener noreferrer">
-    🌐 公式サイト
-  </a>
-</p>
-` : ''}
-    </div>
-  `;
-}
-
-function filteredFacilities() {
-  return facilities.filter(f => {
-    const categoryOk = activeCategory === 'すべて' || f.category === activeCategory;
-    const text = `${f.name} ${f.address} ${f.description} ${f.category}`.toLowerCase();
-    const queryOk = text.includes(query.toLowerCase());
-    return categoryOk && queryOk;
-  });
-}
-
-function renderFilters() {
-  filtersEl.innerHTML = '';
-  categories.forEach(cat => {
-    const btn = document.createElement('button');
-    btn.textContent = cat;
-    btn.className = cat === activeCategory ? 'active' : '';
-    btn.onclick = () => { activeCategory = cat; render(); };
-    filtersEl.appendChild(btn);
-  });
-}
-
-function renderMarkers(items) {
-  markers.forEach(marker => map.removeLayer(marker));
-  markers.clear();
-  items.forEach(f => {
-    const marker = L.marker([f.lat, f.lng], { icon: iconFor(f.category) })
-      .addTo(map)
-      .bindPopup(popupHtml(f));
-    markers.set(f.id, marker);
-  });
-}
-
-function renderList(items) {
-  listEl.innerHTML = '';
-  if (!items.length) {
-    listEl.innerHTML = '<p class="empty">該当する施設がありません。</p>';
-    return;
-  }
-  items.forEach(f => {
-    const item = document.createElement('button');
-    item.className = 'facility-item';
-    const colors = {
-  "災害避難施設": "#16a34a",      // 绿色
-  "高齢者福祉": "#2563eb",        // 蓝色
-  "障害者福祉": "#7c3aed",        // 紫色
-  "子育て支援": "#ec4899",        // 粉色
-  "児童福祉": "#dc2626",          // 红色
-  "社会福祉協議会": "#d97706",    // 橙色
-  "地域福祉・相談窓口": "#d97706"
+const el=id=>document.getElementById(id);
+const styles={
+ '災害避難施設':['▲','#00b86b'],'高齢者福祉':['●','#168cff'],'障害者福祉':['◆','#9960ff'],
+ '児童福祉':['★','#ff5944'],'子育て支援':['♥','#f239a1'],'社会福祉協議会':['✚','#f59b00']
 };
-
-item.innerHTML = `
-  <span style="color:${colors[f.category] || '#2563eb'};">
-    ${f.category}
-  </span>
-  <strong>${f.name}</strong>
-  <small>${f.address}</small>
-`;
-    item.onclick = () => {
-      map.setView([f.lat, f.lng], 15);
-      markers.get(f.id).openPopup();
-    };
-    listEl.appendChild(item);
-  });
+let category='すべて',map,locationLayer;
+const pins=new Map();
+const clean=s=>s.normalize('NFKC').toLowerCase().trim();
+function node(tag,text,cls=''){
+ const n=document.createElement(tag);
+ n.textContent=text;
+ n.className=cls;
+ return n;
 }
-
-function render() {
-  renderFilters();
-  const items = filteredFacilities();
-  renderMarkers(items);
-  renderList(items);
+function dot(name,count=1){
+ const [symbol,color]=styles[name];
+ const mark=node('span',count>1?count:symbol,'dot');
+ mark.style.background=count>1?'#b5f5dc':color;
+ mark.setAttribute('aria-hidden','true');
+ return mark;
 }
-
-searchInput.addEventListener('input', e => {
-  query = e.target.value;
-  render();
-});
-
+function row(f){
+ const button=node('button','','row');
+ button.append(dot(f.category),f.category+(f.status?' ／ '+f.status:''),node('strong',f.name),node('small',f.address));
+ button.onclick=()=>details(f);
+ return button;
+}
+function link(label,url){
+ const a=node('a',label+' ↗');
+ a.href=url;
+ a.target='_blank';
+ a.rel='noopener noreferrer';
+ return a;
+}
+function details(f){
+ const box=document.querySelector('article');
+ box.replaceChildren(rowHeading(f),node('h2',f.name),node('p',f.address));
+ if(f.phone)box.append(link(f.phone,'tel:'+f.phone.replace(/-/g,'')));
+ for(const s of [f.hours,f.service,f.description])if(s)box.append(node('p',s));
+ const label={15:'入所手続き・料金',19:'社協の窓口案内',22:'仕事内容と利用の流れ',31:'翠荘の事業・所在地',36:'休止の記載（県の一覧）',39:'訪問介護の廃止公告',42:'永平寺教室の連絡先・時間'};
+ box.append(node('small','確認日 '+(f.id===39?'2026-12-09':'2026-12-08')),link(label[f.id]||f.name+'の案内',f.url));
+ if(f.lat&&!f.status){
+  const destination=f.address.replace(/^〒[0-9-]+\s*/,'').replace(/（.*?）/g,'');
+  const route=link('経路を調べる','https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(destination));
+  route.className='route';
+  box.append(route);
+ }
+ if(pins.has(f.id)){
+  const show=node('button','地図で見る');
+  show.onclick=()=>{
+   el('info').close();
+   el('map').scrollIntoView({block:'center'});
+   map.setView([f.lat,f.lng],16);
+   pins.get(f.id).openPopup();
+  };
+  box.append(show);
+ }
+ el('info').showModal();
+ el('info').scrollTop=0;
+}
+function rowHeading(f){
+ const tag=node('span',f.category+(f.status?' ／ '+f.status:''));
+ tag.prepend(dot(f.category));
+ return tag;
+}
+function fit(){
+ if(pins.size)map.fitBounds([...pins.values()].map(m=>m.getLatLng()),{padding:[28,28],maxZoom:15});
+}
+function render(){
+ const words=clean(el('query').value).split(/\s+/);
+ const rows=facilities.filter(f=>{
+  const text=clean([f.name,f.address,f.service,f.category,f.description].join(' '));
+  return (category==='すべて'||f.category===category)&&words.every(w=>text.includes(w));
+ });
+ for(const b of el('filters').children)b.setAttribute('aria-pressed',b.dataset.name===category);
+ el('count').textContent=rows.length+' / '+facilities.length+' 件';
+ el('list').replaceChildren(...rows.map(row));
+ if(!rows.length){
+  const reset=node('button','条件をクリア');
+  reset.onclick=()=>{category='すべて';el('query').value='';render()};
+  el('list').append(node('p','該当する施設がありません。'),reset);
+ }
+ if(!map)return;
+ for(const m of new Set(pins.values()))m.remove();
+ pins.clear();
+ const groups=new Map();
+ for(const f of rows){
+  if(!f.lat)continue;
+  const key=[f.lat,f.lng].join(',');
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(f);
+ }
+ for(const group of groups.values()){
+  const f=group[0];
+  const icon=L.divIcon({html:dot(f.category,group.length),className:'pin',iconSize:[30,30],iconAnchor:[15,15]});
+  const m=L.marker([f.lat,f.lng],{icon,title:group.map(x=>x.name).join('、')}).addTo(map);
+  const menu=node('div','');
+  menu.append(...group.map(row));
+  m.bindPopup(menu,{maxHeight:215});
+  group.forEach(item=>pins.set(item.id,m));
+ }
+ el('fit').disabled=!pins.size;
+ fit();
+}
+for(const name of ['すべて',...Object.keys(styles)]){
+ const b=node('button',name);
+ if(styles[name])b.prepend(dot(name));
+ b.dataset.name=name;
+ b.onclick=()=>{category=name;render()};
+ el('filters').append(b);
+}
+el('query').oninput=render;
+el('fit').onclick=fit;
 render();
-
-setTimeout(() => {
-  map.invalidateSize();
-}, 300);
-
-window.addEventListener('load', () => {
-  map.invalidateSize();
-});
-
-function createStatsBox() {
-  const stats = {};
-
-  facilities.forEach(f => {
-    stats[f.category] = (stats[f.category] || 0) + 1;
-  });
-
-  const total = facilities.length;
-
-  const box = L.control({ position: "topleft" });
-
-  box.onAdd = function () {
-    const div = L.DomUtil.create("div", "stats-box");
-
-    let html = `
-      <strong>永平寺町福祉マップ</strong><br>
-      <hr>
-    `;
-
-const colors = {
-  "災害避難施設": "#16a34a",      // 绿色
-  "高齢者福祉": "#2563eb",        // 蓝色
-  "障害者福祉": "#7c3aed",        // 紫色
-  "子育て支援": "#ec4899",        // 粉色
-  "児童福祉": "#dc2626",          // 红色
-  "社会福祉協議会": "#d97706",    // 橙色
-  "地域福祉・相談窓口": "#d97706" // 橙色
-};
-
-Object.keys(stats).forEach(category => {
-  html += `
-    <span style="color:${colors[category] || '#333'}; font-weight:bold;">
-      ${category}
-    </span>：${stats[category]}件<br>
-  `;
-});
-    html += `<hr>合計：${total}施設`;
-
-    div.innerHTML = html;
-    return div;
-  };
-
-  box.addTo(map);
+function init(){
+ map=L.map('map').setView([36.09,136.33],12);
+ const notify=text=>el('notice').textContent=text;
+ notify('');
+ L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png',{maxZoom:18,attribution:'<a href="https://maps.gsi.go.jp/">国土地理院</a>'})
+ .on('tileerror',()=>notify('背景地図を読み込めない場合は、施設一覧をご利用ください。')).addTo(map);
+ locationLayer=L.layerGroup().addTo(map);
+ el('locate').disabled=false;
+ el('locate').onclick=()=>{
+  notify('現在地を取得しています…');
+  el('locate').disabled=true;
+  map.locate({enableHighAccuracy:true,timeout:15000});
+ };
+ map.on('locationfound',({latlng,accuracy})=>{
+  locationLayer.clearLayers();
+  const area=L.circle(latlng,{radius:accuracy,interactive:false}).addTo(locationLayer);
+  L.circleMarker(latlng,{radius:8,color:'white',fillColor:'#165ff4',fillOpacity:1}).bindTooltip('現在地').addTo(locationLayer);
+  map.fitBounds(area.getBounds(),{maxZoom:16});
+  notify('現在地の推定精度は約'+Math.ceil(accuracy)+'mです。');
+  el('locate').disabled=false;
+ });
+ map.on('locationerror',()=>{el('locate').disabled=false;notify('端末の位置情報の利用を許可してから再度お試しください。')});
+ render();
 }
-
-createStatsBox();
+const css=document.createElement('link');
+css.rel='stylesheet';
+css.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+document.head.append(css);
+const js=document.createElement('script');
+js.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+js.onload=init;
+js.onerror=()=>{el('map').hidden=true;el('notice').textContent='地図を読み込めません。施設一覧から詳細をご覧ください。'};
+document.head.append(js);
