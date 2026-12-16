@@ -1,8 +1,13 @@
 const el=id=>document.getElementById(id);
 const styles={
  '災害避難施設':['▲','#00b86b'],'高齢者福祉':['●','#168cff'],'障害者福祉':['◆','#9960ff'],
- '児童福祉':['★','#ff5944'],'子育て支援':['♥','#f239a1'],'社会福祉協議会':['✚','#f59b00']
+ '児童福祉':['★','#ff5944'],'社会福祉協議会':['✚','#f59b00'],'福祉総合センター':['■','#f239a1']
 };
+// 旧版の data.js がキャッシュに残っている場合も分類を統一する。
+for(const f of facilities){
+ if(f.category==='子育て支援')f.category='児童福祉';
+ if(f.category==='地域福祉'||f.category==='社会福祉協議会')f.category=f.name.includes('福祉総合センター')?'福祉総合センター':'社会福祉協議会';
+}
 let category='すべて',map,locationLayer;
 const pins=new Map();
 const clean=s=>s.normalize('NFKC').toLowerCase().trim();
